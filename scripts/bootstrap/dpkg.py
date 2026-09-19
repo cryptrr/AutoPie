@@ -64,6 +64,15 @@ NEW_ROOT_DIR = os.environ.get(
 if NEW_ROOT_DIR.startswith("/data/user/0/"):
     NEW_ROOT_DIR = NEW_ROOT_DIR.replace("/data/user/0/", "/data/data/", 1)
 
+# The API helper embeds Android endpoints independently of filesystem paths.
+# Keep replacements equal-length so ELF offsets and C-string suffixes survive.
+API_ENDPOINT_REWRITES = [
+    (b"com.termux.api://listen", b"com.autopi.api://listen"),
+    (b"com.termux.api/.TermuxApiReceiver", b"com.autopi.api/.TermuxApiReceiver"),
+    (b"com.termux.api/com.termux.api.TermuxApiReceiver",
+     b"com.autopi.api/com.autopi.api.TermuxApiReceiver"),
+]
+
 REAL_DPKG_ENV_VARS = ("REAL_DPKG", "DPKG_REAL", "TERMUX_REAL_DPKG")
 
 INSTALL_FLAGS = {"-i", "--install", "--unpack"}
@@ -260,6 +269,7 @@ def rewrite_text_bytes(data: bytes) -> bytes:
     for action in (b"service_wake_lock", b"service_wake_unlock"):
         data = data.replace(b"com.termux." + action, package + b"." + action)
     CONTROL_TEXT_REWRITES = [
+        *API_ENDPOINT_REWRITES,
         (OLD_PREFIX.encode(), NEW_PREFIX.encode()),
         (OLD_ROOT_DIR.encode(), NEW_ROOT_DIR.encode()),
         (f".{OLD_ROOT_DIR}/files/usr".encode(), f".{NEW_ROOT_DIR}/files/usr".encode()),
@@ -271,6 +281,7 @@ def rewrite_text_bytes(data: bytes) -> bytes:
 
 def rewrite_binary_bytes(data: bytes) -> bytes:
     REWRITES = [
+        *API_ENDPOINT_REWRITES,
         (OLD_PREFIX.encode(), NEW_PREFIX.encode()),
         (OLD_ROOT_DIR.encode(), NEW_ROOT_DIR.encode()),
         (f".{OLD_ROOT_DIR}/files/usr".encode(), f".{NEW_ROOT_DIR}/files/usr".encode()),

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression coverage for links in relocated package archives."""
+"""Regression coverage for package links and API endpoints after relocation."""
 import contextlib
 import importlib.util
 import io
@@ -70,6 +70,27 @@ class PackageLinksTest(unittest.TestCase):
         for target in ("../share/key.gpg", "data/data/com.termux/key", "/system/bin/sh", "/data/data/com.termux-other/key"):
             with self.subTest(target=target):
                 self.assertEqual(wrapper.rewrite_linkname(target, "/data/data/com.termux", "/data/data/com.autopi"), target)
+
+
+class ApiEndpointTests(unittest.TestCase):
+    def test_binary_endpoints_are_rewritten_without_moving_offsets(self):
+        original = (b"\x7fELF\x00com.termux.api://listen\x00"
+                    b"com.termux.api/.TermuxApiReceiver\x00"
+                    b"com.termux.api/com.termux.api.TermuxApiReceiver\x00"
+                    b"/data/data/com.termux/files/usr/bin/am\x00tail")
+        rewritten = wrapper.rewrite_binary_bytes(original)
+        self.assertEqual(len(rewritten), len(original))
+        self.assertEqual(rewritten.index(b"tail"), original.index(b"tail"))
+        self.assertIn(b"com.autopi.api://listen\x00", rewritten)
+        self.assertIn(b"com.autopi.api/.TermuxApiReceiver\x00", rewritten)
+        self.assertIn(b"com.autopi.api/com.autopi.api.TermuxApiReceiver\x00", rewritten)
+        self.assertNotIn(b"com.termux.api", rewritten)
+        self.assertEqual(wrapper.rewrite_binary_bytes(rewritten), rewritten)
+
+    def test_text_helper_endpoints_are_rewritten_too(self):
+        text = b"am broadcast -n com.termux.api/.TermuxApiReceiver"
+        self.assertEqual(wrapper.rewrite_text_bytes(text),
+                         b"am broadcast -n com.autopi.api/.TermuxApiReceiver")
 
 
 if __name__ == "__main__":
