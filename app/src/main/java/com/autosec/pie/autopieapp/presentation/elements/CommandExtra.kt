@@ -206,6 +206,7 @@ fun CommandExtraInputElement(
     }
 
     val pickerMimeType = command.flags.flagValue(ExtraFlags.MIME_TYPE) ?: "*/*"
+    val isHidden = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.HIDDEN)) }
     val isReadOnly = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.READ_ONLY)) }
     val showCopyButton = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.COPY_BUTTON)) }
 
@@ -219,6 +220,7 @@ fun CommandExtraInputElement(
             selectedCommandType.value,
             selectedOptionForBoolean.value,
             isRequired.value,
+            isHidden.value,
             isReadOnly.value,
             showCopyButton.value
         )
@@ -260,7 +262,7 @@ fun CommandExtraInputElement(
             ).withFlag(
                 ExtraFlags.COPY_BUTTON,
                 showCopyButton.value && selectedCommandType.value in listOf("STRING", "TEXT")
-            ),
+            ).withFlag(ExtraFlags.HIDDEN, isHidden.value),
             visibleWhen = command.visibleWhen
         )
 
@@ -311,6 +313,13 @@ fun CommandExtraInputElement(
             }
         }
 
+
+        GenericFormSwitch(
+            text = "Hide by default",
+            switchState = isHidden,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            onChange = { isHidden.value = it }
+        )
 
         when (selectedCommandType.value) {
             "STRING", "TEXT" -> {

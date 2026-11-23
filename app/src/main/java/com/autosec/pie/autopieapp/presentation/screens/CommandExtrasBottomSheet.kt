@@ -48,6 +48,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -337,20 +338,24 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
     }
 
     val internalConfigExtras = resolvedExtras
-        .filter { it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) }
+        .filter { it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) && !it.flags.hasFlag(ExtraFlags.HIDDEN) }
     val hasEmptyInternalConfigExtra = internalConfigExtras.any(::isUnsetInternalConfigExtra)
     var showInternalConfigExtras by rememberSaveable(command.id, internalConfigExtras.map { it.id }.joinToString()) {
         mutableStateOf(hasEmptyInternalConfigExtra)
     }
 
+    var showHiddenExtras by rememberSaveable(command.id, processId) { mutableStateOf(false) }
     val extraValuesById = commandExtraInputs.value.associate { it.id to it.value }
-    val visibleExtras = resolvedExtras
-        .filter { extra ->
-            !extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) || showInternalConfigExtras
+    val applicableExtras = resolvedExtras.filter { extra ->
+        extra.visibleWhen?.matchesExtraValues(extraValuesById) != false
+    }
+    val visibleExtras = applicableExtras.filter { extra ->
+        when {
+            extra.flags.hasFlag(ExtraFlags.HIDDEN) -> showHiddenExtras
+            extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) -> showInternalConfigExtras
+            else -> true
         }
-        .filter { extra ->
-            extra.visibleWhen?.matchesExtraValues(extraValuesById) != false
-        }
+    }
 
     fun addToExtraInputs(commandExtraInput: CommandExtraInput): List<CommandExtraInput> {
         val updatedInputs = if (commandExtraInputs.value.any { it.id == commandExtraInput.id }) {
@@ -480,6 +485,12 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
         }
     }
     
+    if (!showHiddenExtras && applicableExtras.any { it.flags.hasFlag(ExtraFlags.HIDDEN) }) {
+        TextButton(onClick = { showHiddenExtras = true }) {
+            Text("Show hidden extras")
+        }
+    }
+
     Spacer(modifier = Modifier.height(20.dp))
 
     Box(){

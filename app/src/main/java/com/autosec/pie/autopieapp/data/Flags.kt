@@ -2,6 +2,7 @@ package com.autopi.autopieapp.data
 
 enum class ExtraFlags(val value: String) {
     INTERNAL_CONFIG("--internal-config"),
+    HIDDEN("--hidden"),
     PASSWORD("--password"),
     SECRET("--secret"),
     MULTI_FILE_PICKER("--multi-file-picker"),

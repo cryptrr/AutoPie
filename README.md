@@ -497,6 +497,7 @@ Extra flags:
 | --- | --- |
 | `--password` / `--secret` | Masks the input and stores its value in AutoPie's private encrypted preferences instead of writing it into `commands.json`. |
 | `--internal-config` | Treats the value as persistent setup rather than an input that must be shown on every run. |
+| `--hidden` | Hides an extra when the sheet opens. **Show hidden extras** reveals it for the current sheet. Shell-backed values resolve when revealed. |
 | `--file-picker` | Adds a single-file picker to a string input. Names ending in `FILE` also get this behavior. |
 | `--multi-file-picker` | Adds a multi-file picker. Names ending in `FILES` also get this behavior. |
 | `--folder-picker` | Adds a folder picker that exports an absolute path. Names ending in `FOLDER` also get this behavior. |
