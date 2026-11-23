@@ -206,6 +206,7 @@ fun CommandExtraInputElement(
     }
 
     val pickerMimeType = command.flags.flagValue(ExtraFlags.MIME_TYPE) ?: "*/*"
+    val isReadOnly = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.READ_ONLY)) }
 
 
     LaunchedEffect(
@@ -216,7 +217,8 @@ fun CommandExtraInputElement(
             description.value,
             selectedCommandType.value,
             selectedOptionForBoolean.value,
-            isRequired.value
+            isRequired.value,
+            isReadOnly.value
         )
     ) {
 
@@ -250,6 +252,9 @@ fun CommandExtraInputElement(
             flags = command.flags.withFlag(
                 ExtraFlags.MULTILINE,
                 selectedCommandType.value == "TEXT"
+            ).withFlag(
+                ExtraFlags.READ_ONLY,
+                isReadOnly.value && selectedCommandType.value in listOf("STRING", "TEXT")
             ),
             visibleWhen = command.visibleWhen
         )
@@ -367,6 +372,12 @@ fun CommandExtraInputElement(
                     "",
                     placeholder = "DESCRIPTION",
                     singleLine = false,
+                )
+                GenericFormSwitch(
+                    text = "Read only",
+                    switchState = isReadOnly,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    onChange = { isReadOnly.value = it }
                 )
                 if(default.value.isEmpty()){
                     GenericFormSwitch(

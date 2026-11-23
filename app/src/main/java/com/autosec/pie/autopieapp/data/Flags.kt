@@ -12,6 +12,7 @@ enum class ExtraFlags(val value: String) {
     SMALL("--small"),
     LARGE("--large"),
     MULTILINE("--multiline"),
+    READ_ONLY("--read-only"),
     REALTIME("--realtime")
 }
 

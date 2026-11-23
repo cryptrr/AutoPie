@@ -507,6 +507,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                     ) envRefreshRuns[extra.id] else null
                     when (extra.type) {
                         "STRING", "TEXT" -> {
+                            val readOnly = extra.flags.hasFlag(ExtraFlags.READ_ONLY)
 
                             val isPasswordField = remember(extra.name, extra.flags) {
                                 extra.isSecretExtra()
@@ -531,6 +532,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                             }
 
                             fun updateTextInput(value: String, fromUser: Boolean = true) {
+                                if (fromUser && readOnly) return
                                 val changed = extraValuesById[extra.id] != value
                                 textValue.value = value
                                 addToExtraInputs(extra.toInitialInput().copy(value = value))
@@ -562,6 +564,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     mask = '⬤',
                                     onValueChange = { updateTextInput(it) },
                                     singleLine = !isMultilineText,
+                                    readOnly = readOnly,
                                     minLines = if (isMultilineText) 4 else 1
                                 )
                             }
@@ -572,8 +575,11 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     subtitle = extra.description,
                                     onValueChange = { updateTextInput(it) },
                                     singleLine = !isMultilineText,
+                                    readOnly = readOnly,
                                     minLines = if (isMultilineText) 4 else 1,
-                                    trailingIcon = if(useFolderPicker){
+                                    trailingIcon = if (readOnly) {
+                                        null
+                                    } else if(useFolderPicker){
                                         {
                                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                                                 FolderPicker(useRelativePaths = true) {
