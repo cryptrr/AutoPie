@@ -22,6 +22,7 @@ import com.autopi.autopieapp.data.ProcessResult
 import com.autopi.autopieapp.data.SECRET_VALUE_PLACEHOLDER
 import com.autopi.autopieapp.data.hasFlag
 import com.autopi.autopieapp.data.isSecretExtra
+import com.autopi.autopieapp.data.sliderDefaultValue
 import com.autopi.autopieapp.data.apiService.AutoPieUserAgent
 import com.autopi.autopieapp.data.preferences.AutoPieConfigPathProvider
 import com.autopi.autopieapp.data.services.AutoPieCoreService.Companion.application
@@ -402,12 +403,13 @@ class ProcessManagerService(
         if (commandExtraInputs.isEmpty()) {
             for (extra in commandObject.extras ?: emptyList()) {
                 //Timber.d("Setting extra to defaults: ${extra.name}=${extra.default}")
+                val defaultValue = if (extra.type == "SLIDER") extra.sliderDefaultValue() else extra.default
                 val extraValue = if (extra.isSecretExtra()) {
-                    secretsService.get(commandObject, extra) ?: extra.default
+                    secretsService.get(commandObject, extra) ?: defaultValue
                 } else if (extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG)) {
-                    internalConfigService.get(commandObject, extra) ?: extra.default
+                    internalConfigService.get(commandObject, extra) ?: defaultValue
                 } else {
-                    extra.default
+                    defaultValue
                 }
 
                 envMap[extra.name] = resolveExtraPathValue(

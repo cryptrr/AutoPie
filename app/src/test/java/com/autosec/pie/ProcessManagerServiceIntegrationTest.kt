@@ -267,6 +267,29 @@ class ProcessManagerServiceIntegrationTest {
     }
 
     @Test
+    fun `direct share execution uses slider middle defaults and preserves explicit values`() = runTest {
+        val sliders = listOf(
+            CommandExtra(id = "quality", name = "QUALITY", type = "SLIDER", default = "0,24,51"),
+            CommandExtra(id = "speed", name = "SPEED", type = "SLIDER", default = "0, 1.25, 5"),
+            CommandExtra(
+                id = "count", name = "COUNT", type = "SLIDER", default = "0,1.6,5",
+                flags = listOf(ExtraFlags.INT.value)
+            )
+        )
+        val command = command("export OUTPUT=\"${'$'}QUALITY|${'$'}SPEED|${'$'}COUNT\"").copy(extras = sliders)
+
+        assertEquals("24|1.25|2", execute(command).exportedOutput)
+
+        val overrides = sliders.map { extra ->
+            CommandExtraInput(
+                name = extra.name, default = extra.default, value = "3", type = extra.type,
+                defaultBoolean = extra.defaultBoolean, id = extra.id, description = extra.description
+            )
+        }
+        assertEquals("3|3|3", execute(command, extras = overrides).exportedOutput)
+    }
+
+    @Test
     fun `extra defaults and explicit overrides reach the executed command`() = runTest {
         val command = command("export OUTPUT=\"\$CHOICE\"").copy(
             extras = listOf(CommandExtra(id = "choice", name = "CHOICE", type = "STRING", default = "default value"))

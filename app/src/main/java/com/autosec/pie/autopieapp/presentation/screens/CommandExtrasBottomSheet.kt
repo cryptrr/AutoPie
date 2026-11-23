@@ -80,6 +80,7 @@ import com.autopi.autopieapp.data.isMultilineText
 import com.autopi.autopieapp.data.isSecretExtra
 import com.autopi.autopieapp.data.matchesExtraValues
 import com.autopi.autopieapp.data.resolveMultiSelectableDefaults
+import com.autopi.autopieapp.data.sliderDefaultValue
 import com.autopi.autopieapp.data.resolveEnvironmentBackedValue
 import com.autopi.autopieapp.data.services.SecretsService
 import com.autopi.autopieapp.data.services.get
@@ -134,14 +135,7 @@ private fun CommandExtra.toInitialInput(): CommandExtraInput =
         default,
         when {
             type == "BOOLEAN" -> defaultBoolean.toString()
-            type == "SLIDER" -> {
-                val value = default.split(",").getOrNull(1) ?: default
-                if (flags.hasFlag(ExtraFlags.INT)) {
-                    value.trim().toFloatOrNull()?.roundToInt()?.toString() ?: value
-                } else {
-                    value
-                }
-            }
+            type == "SLIDER" -> sliderDefaultValue()
             type == "FLAG" -> if (defaultBoolean) default else ""
             type == "SELECTABLE" || type == "SELECTABLE_FLAT" || type == "BUTTON" -> {
                 selectableOptions[default] ?: default
