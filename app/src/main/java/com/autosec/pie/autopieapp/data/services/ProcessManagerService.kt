@@ -19,6 +19,7 @@ import com.autopi.autopieapp.data.ExtraFlags
 import com.autopi.autopieapp.data.InputParsedData
 import com.autopi.autopieapp.data.JobType
 import com.autopi.autopieapp.data.ProcessResult
+import com.autopi.autopieapp.data.RealtimeShellRun
 import com.autopi.autopieapp.data.SECRET_VALUE_PLACEHOLDER
 import com.autopi.autopieapp.data.hasFlag
 import com.autopi.autopieapp.data.isSecretExtra
@@ -48,6 +49,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import timber.log.Timber
 import java.io.BufferedWriter
 import java.io.File
@@ -529,6 +531,10 @@ class ProcessManagerService(
                 commandObject
             )
 
+            val realtimeRun = coroutineContext[RealtimeShellRun]?.takeIf { it.processId == processId }
+            realtimeRun?.applyTo(commandEnvironment)
+            val useLiveShell = realtimeRun != null || commandObject.multiStage == true
+
             logFile.createNewFile()
 
             val logWriter = BufferedWriter(FileWriter(logFile, true))
@@ -542,7 +548,8 @@ class ProcessManagerService(
                 cacheDir = activity.cacheDir,
                 usePython = usePython,
                 isShellScript = isShellScript,
-                hasInputFiles = !commandEnvironment["INPUT_FILES"].isNullOrBlank()
+                hasInputFiles = !commandEnvironment["INPUT_FILES"].isNullOrBlank(),
+                sourceInLiveShell = useLiveShell
             )
             val fullCommand = scriptPlan.fullCommand
 
@@ -609,7 +616,7 @@ class ProcessManagerService(
             //Timber.d("Env dump: ${shell.environment}")
 
 
-            val executionCommand = buildExecutionCommand(scriptFile, commandObject.multiStage == true)
+            val executionCommand = buildExecutionCommand(scriptFile, useLiveShell)
             val latestStructuredOutput = AtomicReference<String?>(null)
             val pendingWidgetUpdates = mutableListOf<Job>()
 
@@ -700,7 +707,7 @@ class ProcessManagerService(
                 commandObject.multiStage == true &&
                 commandObject.steps.size > 1
 
-            if(commandObject.multiStage != true){
+            if (!useLiveShell) {
                 Timber.d("Removing shell for non multistage commannd")
                 shell.shutdown()
                 shells.remove(processId)
@@ -839,6 +846,7 @@ class ProcessManagerService(
                 )
             )
             val envs = getEnvsFromCommand(inputParsedData, commandExtraInputs, commandObject)
+            coroutineContext[RealtimeShellRun]?.takeIf { it.processId == processId }?.applyTo(envs)
             val scriptFile = File(activity.cacheDir, "${processId}.sh")
             scriptFile.writeText("set -x\n${envs.toShellExportCommands()}\n")
             if (!envs["INPUT_FILES"].isNullOrBlank()) {
@@ -1450,7 +1458,8 @@ internal fun buildCommandScript(
     cacheDir: File,
     usePython: Boolean,
     isShellScript: Boolean,
-    hasInputFiles: Boolean
+    hasInputFiles: Boolean,
+    sourceInLiveShell: Boolean = commandObject.multiStage == true
 ): CommandScriptPlan {
     val pythonScriptFile = File(cacheDir, "${processId}.py")
     val exportedOutputFile = File(cacheDir, "${processId}.output")
@@ -1476,6 +1485,7 @@ internal fun buildCommandScript(
         fullCommand = fullCommand,
         shellScript = buildString {
             append("rm -f ${exportedOutputFile.absolutePath.shellQuote()}\n")
+            if (sourceInLiveShell && commandObject.multiStage != true) append("unset OUTPUT\n")
             append(commandScriptPreamble(commandObject.multiStage == true))
             if (hasInputFiles) {
                 append("readarray -t INPUT_FILES_ARR <<< \"\$INPUT_FILES\"\n")
@@ -1488,7 +1498,7 @@ internal fun buildCommandScript(
             } else {
                 append("\ncommand_status=\$?\nset +x\n")
                 append(commandOutputCapture(exportedOutputFile))
-                append("exit \"\$command_status\"\n")
+                append(if (sourceInLiveShell) "return \"\$command_status\"\n" else "exit \"\$command_status\"\n")
             }
         },
         pythonScript = pythonScript

@@ -15,6 +15,7 @@ import com.autopi.autopieapp.data.CommandStepResolutionException
 import com.autopi.autopieapp.data.CommandType
 import com.autopi.autopieapp.data.ExtraFlags
 import com.autopi.autopieapp.data.JobType
+import com.autopi.autopieapp.data.RealtimeShellRun
 import com.autopi.autopieapp.data.ShareInputs
 import com.autopi.autopieapp.data.firstStepOrSelf
 import com.autopi.autopieapp.data.hasFlag
@@ -47,6 +48,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.EmptyCoroutineContext
 import org.koin.java.KoinJavaComponent.inject
 import timber.log.Timber
 import java.io.File
@@ -86,6 +90,7 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
     private val multiStageInputs = mutableMapOf<Int, ShareInputs>()
     private val multiStageCompletionCallbacks = mutableMapOf<Int, () -> Unit>()
     private val realtimeProcessIds = mutableSetOf<Int>()
+    private val realtimeRunLocks = mutableMapOf<Int, Mutex>()
     val commandNotFound = mutableStateOf<Boolean?>(false)
 
     fun isOpenRealtimeExtrasProcess(processId: Int): Boolean {
@@ -104,6 +109,7 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
             multiStageInputs.remove(processId)
             multiStageCompletionCallbacks.remove(processId)
             realtimeProcessIds.remove(processId)
+            realtimeRunLocks.remove(processId)
         }
 
         currentExtrasDetails.value = null
@@ -311,7 +317,10 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
         processId: Int,
         sendNotifications: Boolean = true,
         closeExtrasOnComplete: Boolean = true,
-        keepShellAlive: Boolean = false
+        keepShellAlive: Boolean = false,
+        environmentWrites: Map<String, String> = emptyMap(),
+        shellOwnedInputs: Set<String> = emptySet(),
+        onRunFinished: () -> Unit = {}
     )  {
 
         Timber.d(item.toString())
@@ -328,12 +337,20 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
             realtimeProcessIds.add(processId)
         }
 
-        viewModelScope.launch(dispatchers.io){
+        val runLock = if (keepShellAlive) realtimeRunLocks.getOrPut(processId) { Mutex() } else null
+        val shellRun = if (keepShellAlive) {
+            RealtimeShellRun(processId, environmentWrites, shellOwnedInputs)
+        } else {
+            EmptyCoroutineContext
+        }
+
+        suspend fun execute() = withContext(dispatchers.io + shellRun) {
             try {
 
                 val logsFile = File(application1.cacheDir, "${processId}.log")
 
                 useCases.runCommand(item, inputText, inputFiles, commandExtraInputs, processId).catch { e ->
+                    if (e is CancellationException) throw e
 
                     if (item.multiStage == true && !keepShellAlive) {
                         main.dispatchEvent(ViewModelEvent.StopShell(processId))
@@ -385,8 +402,21 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
                     }
 
                 }
-            }catch (e: Exception){
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
                 Timber.e(e)
+            }
+            withContext(dispatchers.main) { onRunFinished() }
+        }
+
+        viewModelScope.launch {
+            if (runLock == null) {
+                execute()
+            } else {
+                runLock.withLock {
+                    if (realtimeRunLocks[processId] === runLock) execute()
+                }
             }
         }
 

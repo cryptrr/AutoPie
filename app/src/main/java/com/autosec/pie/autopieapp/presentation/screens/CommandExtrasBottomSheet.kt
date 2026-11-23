@@ -70,6 +70,7 @@ import com.autopi.autopieapp.data.CommandExtraInput
 import com.autopi.autopieapp.data.CommandExtra
 import com.autopi.autopieapp.data.CommandFlags
 import com.autopi.autopieapp.data.CommandModel
+import com.autopi.autopieapp.data.RealtimeExtraRefreshTracker
 import com.autopi.autopieapp.data.ExtraFlags
 import com.autopi.autopieapp.data.SECRET_VALUE_PLACEHOLDER
 import com.autopi.autopieapp.data.environmentVariableReferenceOrNull
@@ -363,48 +364,71 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
     }
 
     val isRealtimeCommand = command.flags.hasFlag(CommandFlags.REALTIME)
-    val realtimeInputs = commandExtraInputs.value
-    val realtimeTriggerInputs = realtimeInputs.filter { input ->
-        val extra = resolvedExtras
-            .firstOrNull { extra -> extra.id == input.id || extra.name == input.name }
-        extra?.type != "BUTTON" &&
-            extra?.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) != true &&
-            (isRealtimeCommand || extra?.flags.hasFlag(ExtraFlags.REALTIME) == true)
+    var realtimeEditRevision by remember(processId) { mutableStateOf(0L) }
+    val envRefreshTracker = remember(processId) { RealtimeExtraRefreshTracker() }
+    var envRefreshRuns by remember(processId) {
+        mutableStateOf(emptyMap<String, RealtimeExtraRefreshTracker.Run>())
     }
-    val hasRealtimeButton = resolvedExtras.any { extra ->
-        extra.type == "BUTTON" &&
-            !extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) &&
-            (isRealtimeCommand || extra.flags.hasFlag(ExtraFlags.REALTIME))
-    }
-    val isRealtimeEnabled = isRealtimeCommand || realtimeTriggerInputs.isNotEmpty() || hasRealtimeButton
-    val realtimeInputTextKey = if (isRealtimeCommand) inputText else null
-    val realtimeInputFilesKey = if (isRealtimeCommand) inputFiles else null
-    val realtimeExtraInputKey = if (isRealtimeCommand) extraInput.value else null
-    val realtimeExtraInputListKey = if (isRealtimeCommand) extraInputList.value else null
-    LaunchedEffect(
-        isRealtimeEnabled,
-        realtimeTriggerInputs,
-        realtimeInputTextKey,
-        realtimeInputFilesKey,
-        realtimeExtraInputKey,
-        realtimeExtraInputListKey
-    ) {
-        if (!isRealtimeEnabled) return@LaunchedEffect
-        // Realtime BUTTON presses are dispatched by their click handler so every
-        // press is retained instead of being collapsed by this debounce.
-        if (!isRealtimeCommand && realtimeTriggerInputs.isEmpty()) return@LaunchedEffect
 
-        delay(150L)
+    fun recordExtraEdit(extra: CommandExtra, value: String?) {
+        val variable = value?.let { extra.default.environmentVariableReferenceOrNull() }
+        envRefreshTracker.edited(extra.id, variable, value.orEmpty())
+    }
+
+    fun onExtraEdited(extra: CommandExtra, value: String? = null) {
+        recordExtraEdit(extra, value)
+        if (!extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) &&
+            (isRealtimeCommand || extra.flags.hasFlag(ExtraFlags.REALTIME))) {
+            realtimeEditRevision++
+        }
+    }
+
+    fun runRealtimeCommand(inputs: List<CommandExtraInput>) {
+        val run = envRefreshTracker.startRun()
         viewModel.runCommandDirectly(
             command,
             inputText ?: extraInput.value,
             inputFiles ?: extraInputList.value,
-            realtimeInputs,
+            inputs,
             processId,
             sendNotifications = false,
             closeExtrasOnComplete = false,
-            keepShellAlive = true
+            keepShellAlive = true,
+            environmentWrites = run.environmentWrites,
+            shellOwnedInputs = resolvedExtras.filter { extra ->
+                extra.type != "FLAG" && extra.default.environmentVariableReferenceOrNull() == extra.name
+            }.map { it.name }.toSet(),
+            onRunFinished = {
+                envRefreshRuns = envRefreshRuns.toMutableMap().apply {
+                    resolvedExtras.forEach { extra ->
+                        if (envRefreshTracker.canRefresh(extra.id, run)) {
+                            this[extra.id] = run
+                        }
+                    }
+                }
+            }
         )
+    }
+
+    val hasRealtimeInputs = resolvedExtras.any { extra ->
+        extra.type != "BUTTON" &&
+            !extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) &&
+            (isRealtimeCommand || extra.flags.hasFlag(ExtraFlags.REALTIME))
+    }
+    val isRealtimeEnabled = isRealtimeCommand || resolvedExtras.any { extra ->
+        !extra.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) && extra.flags.hasFlag(ExtraFlags.REALTIME)
+    }
+    LaunchedEffect(
+        realtimeEditRevision,
+        if (isRealtimeCommand) inputText else null,
+        if (isRealtimeCommand) inputFiles else null,
+        if (isRealtimeCommand) extraInput.value else null
+    ) {
+        if (!isRealtimeCommand && !hasRealtimeInputs) return@LaunchedEffect
+        // Only user edits invalidate this effect. Environment refreshes still update
+        // commandExtraInputs, but must never schedule another realtime invocation.
+        delay(150L)
+        runRealtimeCommand(commandExtraInputs.value)
     }
 
     val scrollState = rememberScrollState()
@@ -478,6 +502,9 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                         extra.type != "MULTI_SELECTABLE_FLAT" &&
                         extra.type != "BUTTON"
                     Column(Modifier.fillMaxWidth(if (useSmallWidth) 0.47F else 1F)) {
+                    val envRefreshKey = if (
+                        isRealtimeCommand || extra.flags.hasFlag(ExtraFlags.REALTIME)
+                    ) envRefreshRuns[extra.id] else null
                     when (extra.type) {
                         "STRING", "TEXT" -> {
 
@@ -503,19 +530,27 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 extra.default.environmentVariableReferenceOrNull()
                             }
 
-                            fun updateTextInput(value: String) {
+                            fun updateTextInput(value: String, fromUser: Boolean = true) {
+                                val changed = extraValuesById[extra.id] != value
                                 textValue.value = value
                                 addToExtraInputs(extra.toInitialInput().copy(value = value))
+                                if (fromUser && changed) onExtraEdited(extra, value)
                             }
 
-                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable) {
+                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable, envRefreshKey) {
                                 if (textValue.value == SECRET_VALUE_PLACEHOLDER) return@LaunchedEffect
+                                if (envRefreshKey != null && !envRefreshTracker.canRefresh(extra.id, envRefreshKey)) {
+                                    return@LaunchedEffect
+                                }
+                                val editRevision = envRefreshTracker.editRevision(extra.id)
                                 shellEnvironmentVariable?.let {
                                     val value = resolveEnvironmentBackedValue(extra.default) {
                                         viewModel.processManagerService
                                             .getShellEnvironmentVariable(processId, it)
                                     }
-                                    updateTextInput(value)
+                                    if (envRefreshTracker.editRevision(extra.id) == editRevision) {
+                                        updateTextInput(value, fromUser = false)
+                                    }
                                 }
                             }
 
@@ -525,7 +560,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     title = displayName,
                                     subtitle = extra.description,
                                     mask = '⬤',
-                                    onValueChange = ::updateTextInput,
+                                    onValueChange = { updateTextInput(it) },
                                     singleLine = !isMultilineText,
                                     minLines = if (isMultilineText) 4 else 1
                                 )
@@ -535,7 +570,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     text = textValue,
                                     title = displayName,
                                     subtitle = extra.description,
-                                    onValueChange = ::updateTextInput,
+                                    onValueChange = { updateTextInput(it) },
                                     singleLine = !isMultilineText,
                                     minLines = if (isMultilineText) 4 else 1,
                                     trailingIcon = if(useFolderPicker){
@@ -592,14 +627,22 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 }
                             val booleanOptions = listOf("TRUE", "FALSE")
 
-                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable) {
+                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable, envRefreshKey) {
+                                if (envRefreshKey != null && !envRefreshTracker.canRefresh(extra.id, envRefreshKey)) {
+                                    return@LaunchedEffect
+                                }
+                                val editRevision = envRefreshTracker.editRevision(extra.id)
                                 shellEnvironmentVariable?.let { variableName ->
                                     resolveEnvironmentBackedValue(extra.default) {
                                         viewModel.processManagerService
                                             .getShellEnvironmentVariable(processId, it)
                                     }
                                         ?.toShellBooleanOrNull()
-                                        ?.let { selectedOptionForBoolean.value = it }
+                                        ?.let {
+                                            if (envRefreshTracker.editRevision(extra.id) == editRevision) {
+                                                selectedOptionForBoolean.value = it
+                                            }
+                                        }
                                 }
                             }
 
@@ -628,7 +671,8 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                             OptionSelectorBoolean(
                                 options = booleanOptions,
                                 selectedOption = selectedOptionForBoolean,
-                                expanded = booleanExpanded
+                                expanded = booleanExpanded,
+                                onUserChange = { onExtraEdited(extra, selectedOptionForBoolean.value) }
                             )
                         }
 
@@ -668,8 +712,14 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 processId,
                                 extra.id,
                                 shellEnvironmentVariable,
-                                defaultEnvironmentVariable
+                                defaultEnvironmentVariable,
+                                if (shellEnvironmentVariable != null || defaultEnvironmentVariable != null)
+                                    envRefreshKey else null
                             ) {
+                                if (envRefreshKey != null && !envRefreshTracker.canRefresh(extra.id, envRefreshKey)) {
+                                    return@LaunchedEffect
+                                }
+                                val editRevision = envRefreshTracker.editRevision(extra.id)
                                 val resolvedDefault = resolveEnvironmentBackedValue(extra.default) {
                                     viewModel.processManagerService
                                         .getShellEnvironmentVariable(processId, it)
@@ -683,6 +733,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     configuredOptions
                                 }
 
+                                if (envRefreshTracker.editRevision(extra.id) != editRevision) return@LaunchedEffect
                                 if (resolvedOptions == null) {
                                     selectableFetchFailed = true
                                     expanded.value = false
@@ -695,7 +746,8 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                         ?: if (isButton) {
                                             resolvedDefault
                                         } else {
-                                            resolvedDefault.ifEmpty {
+                                            if (defaultEnvironmentVariable != null) resolvedDefault
+                                            else resolvedDefault.ifEmpty {
                                                 resolvedOptions.values.firstOrNull().orEmpty()
                                             }
                                         }
@@ -749,16 +801,8 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                                 isRealtimeCommand ||
                                                 extra.flags.hasFlag(ExtraFlags.REALTIME)
                                             ) {
-                                                viewModel.runCommandDirectly(
-                                                    command,
-                                                    inputText ?: extraInput.value,
-                                                    inputFiles ?: extraInputList.value,
-                                                    updatedInputs,
-                                                    processId,
-                                                    sendNotifications = false,
-                                                    closeExtrasOnComplete = false,
-                                                    keepShellAlive = true
-                                                )
+                                                recordExtraEdit(extra, value)
+                                                runRealtimeCommand(updatedInputs)
                                             }
                                         }
                                     )
@@ -766,14 +810,16 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     FlatOptionSelector(
                                         options = options,
                                         selectedOption = selectedOption,
-                                        enabled = !selectableFetchFailed
+                                        enabled = !selectableFetchFailed,
+                                        onUserChange = { onExtraEdited(extra, selectedOption.value) }
                                     )
                                 } else {
                                     OptionSelector(
                                         options = options,
                                         selectedOption = selectedOption,
                                         expanded = expanded,
-                                        enabled = !selectableFetchFailed
+                                        enabled = !selectableFetchFailed,
+                                        onUserChange = { onExtraEdited(extra, selectedOption.value) }
                                     )
                                 }
                             }
@@ -806,8 +852,14 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 processId,
                                 extra.id,
                                 shellEnvironmentVariable,
-                                defaultEnvironmentVariable
+                                defaultEnvironmentVariable,
+                                if (shellEnvironmentVariable != null || defaultEnvironmentVariable != null)
+                                    envRefreshKey else null
                             ) {
+                                if (envRefreshKey != null && !envRefreshTracker.canRefresh(extra.id, envRefreshKey)) {
+                                    return@LaunchedEffect
+                                }
+                                val editRevision = envRefreshTracker.editRevision(extra.id)
                                 val resolvedDefault = resolveEnvironmentBackedValue(extra.default) {
                                     viewModel.processManagerService
                                         .getShellEnvironmentVariable(processId, it)
@@ -821,6 +873,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     configuredOptions
                                 }
 
+                                if (envRefreshTracker.editRevision(extra.id) != editRevision) return@LaunchedEffect
                                 if (resolvedOptions == null) {
                                         selectableFetchFailed = true
                                         expanded.value = false
@@ -829,10 +882,12 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 } else {
                                         selectableFetchFailed = false
                                         options = resolvedOptions
-                                        selectedOptions.value = resolveMultiSelectableDefaults(
-                                            resolvedDefault,
-                                            resolvedOptions
-                                        )
+                                        selectedOptions.value =
+                                            if (defaultEnvironmentVariable != null && resolvedDefault.isEmpty()) {
+                                                emptyList()
+                                            } else {
+                                                resolveMultiSelectableDefaults(resolvedDefault, resolvedOptions)
+                                            }
                                 }
                             }
 
@@ -871,14 +926,16 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     FlatMultiOptionSelector(
                                         options = options,
                                         selectedOptions = selectedOptions,
-                                        enabled = !selectableFetchFailed
+                                        enabled = !selectableFetchFailed,
+                                        onUserChange = { onExtraEdited(extra, selectedOptions.value.toMultiSelectableValue()) }
                                     )
                                 } else {
                                     MultiOptionSelector(
                                         options = options,
                                         selectedOptions = selectedOptions,
                                         expanded = expanded,
-                                        enabled = !selectableFetchFailed
+                                        enabled = !selectableFetchFailed,
+                                        onUserChange = { onExtraEdited(extra, selectedOptions.value.toMultiSelectableValue()) }
                                     )
                                 }
                             }
@@ -892,11 +949,18 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 mutableStateOf(extra.default)
                             }
 
-                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable) {
+                            LaunchedEffect(processId, extra.id, shellEnvironmentVariable, envRefreshKey) {
+                                if (envRefreshKey != null && !envRefreshTracker.canRefresh(extra.id, envRefreshKey)) {
+                                    return@LaunchedEffect
+                                }
+                                val editRevision = envRefreshTracker.editRevision(extra.id)
                                 shellEnvironmentVariable?.let { variableName ->
-                                    sliderConfiguration = resolveEnvironmentBackedValue(extra.default) {
+                                    val configuration = resolveEnvironmentBackedValue(extra.default) {
                                         viewModel.processManagerService
                                             .getShellEnvironmentVariable(processId, it)
+                                    }
+                                    if (envRefreshTracker.editRevision(extra.id) == editRevision) {
+                                        sliderConfiguration = configuration
                                     }
                                 }
                             }
@@ -963,7 +1027,11 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 SliderSelector(
                                     state = sliderState,
                                     value = sliderState.value.toSliderValue(isIntegerSlider),
-                                    isInteger = isIntegerSlider
+                                    isInteger = isIntegerSlider,
+                                    onUserChange = {
+                                        val value = sliderState.value.toSliderValue(isIntegerSlider)
+                                        onExtraEdited(extra, "$rangeStart,$value,$rangeEnd")
+                                    }
                                 )
 
                             }
@@ -1018,7 +1086,10 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                         FlagSelector(
                             flag.copy(name = flag.name.replace('_', ' ')),
                             isChecked.value
-                        ) { isChecked.value = it }
+                        ) {
+                            isChecked.value = it
+                            onExtraEdited(flag)
+                        }
 
                     }
 

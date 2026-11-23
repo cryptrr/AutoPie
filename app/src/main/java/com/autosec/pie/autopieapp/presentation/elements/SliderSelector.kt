@@ -30,6 +30,7 @@ fun SliderSelector(
     value: String,
     isInteger: Boolean,
     modifier: Modifier = Modifier,
+    onUserChange: () -> Unit = {},
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -79,7 +80,13 @@ fun SliderSelector(
             }
 
             Slider(
-                state = state,
+                value = state.value,
+                onValueChange = {
+                    state.value = it
+                    onUserChange()
+                },
+                valueRange = state.valueRange,
+                steps = state.steps,
                 modifier = Modifier.fillMaxWidth(),
                 colors = SliderDefaults.colors(
                     thumbColor = MaterialTheme.colorScheme.primary,

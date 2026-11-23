@@ -11,6 +11,7 @@ import com.autopi.autopieapp.data.CommandType
 import com.autopi.autopieapp.data.ExtraFlags
 import com.autopi.autopieapp.data.InputParsedData
 import com.autopi.autopieapp.data.JobType
+import com.autopi.autopieapp.data.RealtimeShellRun
 import com.autopi.autopieapp.data.SECRET_VALUE_PLACEHOLDER
 import com.autopi.autopieapp.data.firstStepOrSelf
 import com.autopi.autopieapp.data.nextStepOrNull
@@ -300,6 +301,33 @@ class ProcessManagerServiceIntegrationTest {
             defaultBoolean = false, id = "choice", description = ""
         )
         assertEquals("user's choice", execute(command, extras = listOf(override)).exportedOutput)
+    }
+
+    @Test
+    fun `realtime edits reach the command and the live shell keeps its updated binding`() = runTest {
+        val processId = 71001
+        val typed = "user's text\nnext line"
+        val shellRun = RealtimeShellRun(
+            processId, mapOf("BOUND_VALUE" to typed, "OTHER_VALUE" to ""),
+            shellOwnedInputs = setOf("BOUND_VALUE")
+        )
+        val binding = command("export OUTPUT=\"\$BOUND_VALUE\"; export BOUND_VALUE=normalized")
+        val result = withContext(shellRun) { execute(binding, processId) }
+        assertTrue(result.success)
+        assertEquals(typed, result.exportedOutput)
+        assertEquals("normalized", service.getShellEnvironmentVariable(processId, "BOUND_VALUE"))
+        assertEquals("", service.getShellEnvironmentVariable(processId, "OTHER_VALUE"))
+
+        val readBack = withContext(RealtimeShellRun(processId, emptyMap(), setOf("BOUND_VALUE"))) {
+            execute(
+                command("export OUTPUT=\"\$BOUND_VALUE\""),
+                processId,
+                extras = listOf(CommandExtraInput(
+                    "BOUND_VALUE", "", "old UI value", "STRING", false, "bound", ""
+                ))
+            )
+        }
+        assertEquals("normalized", readBack.exportedOutput)
     }
 
     @Test

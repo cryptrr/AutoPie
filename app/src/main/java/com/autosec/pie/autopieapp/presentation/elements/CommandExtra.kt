@@ -485,7 +485,8 @@ fun CommandExtraInputElement(
 fun OptionSelectorBoolean(
     options: List<String>,
     selectedOption: MutableState<String>,
-    expanded: MutableState<Boolean>
+    expanded: MutableState<Boolean>,
+    onUserChange: () -> Unit = {},
 ) {
 
 
@@ -528,7 +529,11 @@ fun OptionSelectorBoolean(
             options.forEach { option ->
                 DropdownMenuItem(
                     onClick = {
-                        selectedOption.value = option.toBoolean().toString()
+                        val value = option.toBoolean().toString()
+                        if (selectedOption.value != value) {
+                            selectedOption.value = value
+                            onUserChange()
+                        }
                         expanded.value = false
                     },
                     text = { Text(option) }
@@ -543,7 +548,8 @@ fun OptionSelector(
     options: Map<String, String>,
     selectedOption: MutableState<String>,
     expanded: MutableState<Boolean>,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    onUserChange: () -> Unit = {},
 ) {
     val selectedLabel = options.entries
         .firstOrNull { it.value == selectedOption.value }
@@ -601,7 +607,10 @@ fun OptionSelector(
             options.forEach { (label, value) ->
                 DropdownMenuItem(
                     onClick = {
-                        selectedOption.value = value
+                        if (selectedOption.value != value) {
+                            selectedOption.value = value
+                            onUserChange()
+                        }
                         expanded.value = false
                     },
                     text = { Text(label) }
@@ -713,6 +722,7 @@ fun MultiOptionSelector(
     selectedOptions: MutableState<List<String>>,
     expanded: MutableState<Boolean>,
     enabled: Boolean = true,
+    onUserChange: () -> Unit = {},
 ) {
     val selectedLabels = options
         .filterValues { it in selectedOptions.value }
@@ -780,6 +790,7 @@ fun MultiOptionSelector(
                         } else {
                             selectedOptions.value + value
                         }
+                        onUserChange()
                     },
                     leadingIcon = {
                         Checkbox(
@@ -799,6 +810,7 @@ fun FlatOptionSelector(
     options: Map<String, String>,
     selectedOption: MutableState<String>,
     enabled: Boolean = true,
+    onUserChange: () -> Unit = {},
 ) {
     if (!enabled) {
         Text(
@@ -818,7 +830,12 @@ fun FlatOptionSelector(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { selectedOption.value = value }
+                    .clickable {
+                        if (selectedOption.value != value) {
+                            selectedOption.value = value
+                            onUserChange()
+                        }
+                    }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -851,6 +868,7 @@ fun FlatMultiOptionSelector(
     options: Map<String, String>,
     selectedOptions: MutableState<List<String>>,
     enabled: Boolean = true,
+    onUserChange: () -> Unit = {},
 ) {
     if (!enabled) {
         Text(
@@ -877,6 +895,7 @@ fun FlatMultiOptionSelector(
                         } else {
                             selectedOptions.value + value
                         }
+                        onUserChange()
                     }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
