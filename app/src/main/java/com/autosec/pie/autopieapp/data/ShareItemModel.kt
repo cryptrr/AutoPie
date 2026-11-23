@@ -156,6 +156,9 @@ fun CommandModel.hasUserFacingExtras(): Boolean = extras.orEmpty().any {
     !it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG)
 }
 
+internal fun CommandModel.shouldOpenExtrasOnShareTap(): Boolean =
+    flags.hasFlag(CommandFlags.REALTIME) || hasUnsetRequiredExtras()
+
 fun CommandModel.hasUnsetRequiredExtras(): Boolean = extras.orEmpty().any {
     !it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG) &&
         !it.isSecretExtra() &&

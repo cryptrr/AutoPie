@@ -564,7 +564,7 @@ Then a later selectable can use `{"From previous step": "$$AUDIO_FORMATS"}`, or 
 
 ### Realtime commands
 
-Add `--realtime` to a command's top-level `flags` to re-run it whenever its visible inputs change, or add the flag to selected extras to trigger only on those values. Changes are debounced briefly, notifications are suppressed while adjusting, and the same shell/process is kept alive until the input sheet closes.
+Add `--realtime` to a command's top-level `flags` to open its extras sheet on tap from the share sheet, even if all required inputs are already set. It runs when the sheet opens and reruns when its inputs change. You can also add the flag to selected extras to trigger runs when those values change while the sheet is open. Changes are debounced briefly, notifications are suppressed while adjusting, and the same shell/process is kept alive until the input sheet closes.
 
 Before a realtime run, AutoPie writes edited `$$VARIABLE_NAME` defaults to the live shell. After the run, realtime extras read their bindings again, including the ones edited for that run. Newer user edits take priority over an older refresh. For a slider, the write updates the selected value within the range. A selectable options binding continues to supply the list of choices. Refreshes update the form without triggering another run.
 

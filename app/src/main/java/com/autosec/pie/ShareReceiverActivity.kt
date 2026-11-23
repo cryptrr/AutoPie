@@ -70,12 +70,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
+import com.autopi.autopieapp.data.CommandFlags
 import com.autopi.autopieapp.data.CommandModel
-import com.autopi.autopieapp.data.ExtraFlags
 import com.autopi.autopieapp.data.ShareInputs
 import com.autopi.autopieapp.data.firstStepOrSelf
 import com.autopi.autopieapp.data.hasFlag
-import com.autopi.autopieapp.data.hasUnsetRequiredExtras
+import com.autopi.autopieapp.data.hasUserFacingExtras
+import com.autopi.autopieapp.data.shouldOpenExtrasOnShareTap
 import com.autopi.autopieapp.domain.ViewModelEvent
 import com.autopi.autopieapp.presentation.elements.AutoPieLogo
 import com.autopi.autopieapp.presentation.elements.RecipeCreationTipBanner
@@ -413,10 +414,7 @@ fun ShareCard(
     }
 
     val shareReceiverViewModel: ShareReceiverViewModel = koinViewModel()
-    val activeCard = card.firstStepOrSelf()
-    val hasUserFacingExtras = activeCard.extras?.any {
-        !it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG)
-    } == true
+    val canOpenExtras = card.firstStepOrSelf().canOpenShareExtras()
 
     Card(
         modifier = Modifier
@@ -433,7 +431,7 @@ fun ShareCard(
                     val runnableCard = shareReceiverViewModel.prepareCommand(card)?.firstStepOrSelf()
                         ?: return@combinedClickable
 
-                    if (runnableCard.hasUnsetRequiredExtras()) {
+                    if (runnableCard.shouldOpenExtrasOnShareTap()) {
                         shareReceiverViewModel.openCommandExtras(
                             runnableCard,
                             ShareInputs(inputText, inputFiles)
@@ -452,7 +450,7 @@ fun ShareCard(
                 onLongClick = {
                     Timber.d("LONG PRESS DETECTED")
 
-                    if (activeCard.multiStage == true || hasUserFacingExtras) {
+                    if (canOpenExtras) {
                         shareReceiverViewModel.openCommandExtras(
                             card,
                             ShareInputs(inputText, inputFiles)
@@ -486,13 +484,14 @@ fun ShareCard(
     }
 }
 
+private fun CommandModel.canOpenShareExtras(): Boolean =
+    flags.hasFlag(CommandFlags.REALTIME) || multiStage == true || hasUserFacingExtras()
+
 @Composable
 fun CommandCard(card: CommandModel, onExpandButtonClick: () -> Unit) {
 
     val activeCard = card.firstStepOrSelf()
-    val hasUserFacingExtras = activeCard.extras?.any {
-        !it.flags.hasFlag(ExtraFlags.INTERNAL_CONFIG)
-    } == true || activeCard.multiStage == true
+    val canOpenExtras = activeCard.canOpenShareExtras()
 
 
     Box(
@@ -502,7 +501,7 @@ fun CommandCard(card: CommandModel, onExpandButtonClick: () -> Unit) {
         //verticalArrangement = Arrangement.Center
         contentAlignment = Alignment.Center
     ) {
-        if (hasUserFacingExtras) {
+        if (canOpenExtras) {
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
@@ -527,7 +526,7 @@ fun CommandCard(card: CommandModel, onExpandButtonClick: () -> Unit) {
                     text = card.name ?: "",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.fillMaxWidth(if (hasUserFacingExtras) 0.9F else 1F)
+                    modifier = Modifier.fillMaxWidth(if (canOpenExtras) 0.9F else 1F)
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))

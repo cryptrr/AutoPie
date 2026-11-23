@@ -147,6 +147,20 @@ class MultiStageCommandTest {
     }
 
     @Test
+    fun shareTapOpensExtrasForCommandLevelRealtimeEvenWithNoRequiredInput() {
+        val realtime = CommandModel(flags = listOf(CommandFlags.REALTIME.value))
+        val ready = firstExtra.copy(required = true, default = "ready")
+        val unset = firstExtra.copy(required = true, default = "")
+
+        assertTrue(realtime.shouldOpenExtrasOnShareTap())
+        assertTrue(realtime.copy(extras = listOf(ready)).shouldOpenExtrasOnShareTap())
+        assertFalse(CommandModel(extras = listOf(
+            ready.copy(flags = listOf(ExtraFlags.REALTIME.value))
+        )).shouldOpenExtrasOnShareTap())
+        assertTrue(CommandModel(extras = listOf(unset)).shouldOpenExtrasOnShareTap())
+    }
+
+    @Test
     fun commandIdStepsResolveFromExistingCommands() {
         val referenced = CommandModel(
             id = "autopie/yt-dlp-get-direct-url",
