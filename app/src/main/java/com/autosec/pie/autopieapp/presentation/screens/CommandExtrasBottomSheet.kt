@@ -634,23 +634,21 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     singleLine = !isMultilineText,
                                     readOnly = readOnly,
                                     minLines = if (isMultilineText) 4 else 1,
-                                    trailingIcon = if (showCopyButton) {
+                                    trailingIcon = picker,
+                                    floatingIcon = if (showCopyButton) {
                                         {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                picker?.invoke()
-                                                IconButton(
-                                                    enabled = textValue.value.isNotEmpty(),
-                                                    onClick = {
-                                                        context.getSystemService(ClipboardManager::class.java)
-                                                            ?.setPrimaryClip(ClipData.newPlainText(displayName, textValue.value))
-                                                    }
-                                                ) {
-                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy $displayName")
+                                            IconButton(
+                                                enabled = textValue.value.isNotEmpty(),
+                                                onClick = {
+                                                    context.getSystemService(ClipboardManager::class.java)
+                                                        ?.setPrimaryClip(ClipData.newPlainText(displayName, textValue.value))
                                                 }
+                                            ) {
+                                                Icon(Icons.Default.ContentCopy, contentDescription = "Copy $displayName")
                                             }
                                         }
                                     } else {
-                                        picker
+                                        null
                                     }
                                 )
                             }

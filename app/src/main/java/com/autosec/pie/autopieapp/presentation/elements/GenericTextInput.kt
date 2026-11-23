@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -55,7 +56,7 @@ import timber.log.Timber
 
 
 @Composable
-fun GenericTextFormField(text: MutableState<String>,title: String,subtitle: String? = null, placeholder: String? = null, maxLines: Int? = null, singleLine: Boolean = true,isError: Boolean = false,onValueChange: (String) -> Unit = {}, modifier: Modifier = Modifier, trailingIcon: (@Composable (() -> Unit))? = null, contentAfterSubtitle: (@Composable (() -> Unit))? = null, minLines: Int = if (singleLine) 1 else 2, readOnly: Boolean = false){
+fun GenericTextFormField(text: MutableState<String>,title: String,subtitle: String? = null, placeholder: String? = null, maxLines: Int? = null, singleLine: Boolean = true,isError: Boolean = false,onValueChange: (String) -> Unit = {}, modifier: Modifier = Modifier, trailingIcon: (@Composable (() -> Unit))? = null, contentAfterSubtitle: (@Composable (() -> Unit))? = null, minLines: Int = if (singleLine) 1 else 2, readOnly: Boolean = false, floatingIcon: (@Composable (() -> Unit))? = null){
     Column {
         if(title.isNotBlank()){
             Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
@@ -74,30 +75,46 @@ fun GenericTextFormField(text: MutableState<String>,title: String,subtitle: Stri
         Spacer(modifier = Modifier.height(10.dp))
 
 
-        OutlinedTextField(
-            shape = RoundedCornerShape(15.dp),
-            value = text.value,
-            readOnly = readOnly,
+        Box(Modifier.fillMaxWidth()) {
+            OutlinedTextField(
+                shape = RoundedCornerShape(15.dp),
+                value = text.value,
+                readOnly = readOnly,
 
-            onValueChange = {
-                text.value = it
-                onValueChange(it)
-            },
-            trailingIcon = trailingIcon,
-            isError = isError,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-            minLines = minLines,
-            maxLines = maxLines ?: if (singleLine) 1 else Int.MAX_VALUE,
-            colors = OutlinedTextFieldDefaults.colors().copy(unfocusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(.75F)),
-            //label = { Text("Search") },
-            placeholder = { placeholder?.let{Text(it)} },
-            singleLine = singleLine,
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(modifier)
+                onValueChange = {
+                    text.value = it
+                    onValueChange(it)
+                },
+                trailingIcon = if (floatingIcon != null) {
+                    {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            trailingIcon?.invoke()
+                            Spacer(Modifier.width(56.dp))
+                        }
+                    }
+                } else {
+                    trailingIcon
+                },
+                isError = isError,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                minLines = minLines,
+                maxLines = maxLines ?: if (singleLine) 1 else Int.MAX_VALUE,
+                colors = OutlinedTextFieldDefaults.colors().copy(unfocusedIndicatorColor = MaterialTheme.colorScheme.primary.copy(.75F)),
+                //label = { Text("Search") },
+                placeholder = { placeholder?.let{Text(it)} },
+                singleLine = singleLine,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(modifier)
 
 
-        )
+            )
+            floatingIcon?.let { icon ->
+                Box(Modifier.align(Alignment.TopEnd).padding(4.dp)) {
+                    icon()
+                }
+            }
+        }
     }
 }
 
