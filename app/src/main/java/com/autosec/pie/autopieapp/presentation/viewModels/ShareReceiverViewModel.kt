@@ -141,7 +141,7 @@ class ShareReceiverViewModel(private val application1: Application) : ViewModel(
                                         ?: currentExtrasDetails.value?.third
                                         ?.takeIf { inputs -> inputs.processId == it.processId }
                                         ?: ShareInputs(processId = it.processId)
-                                    if (nextCommand.hasUserFacingExtras()) {
+                                    if (nextCommand.hasUserFacingExtras() || nextCommand.flags.hasFlag(CommandFlags.REALTIME)) {
                                         currentExtrasDetails.value = Triple(
                                             true,
                                             nextCommand,

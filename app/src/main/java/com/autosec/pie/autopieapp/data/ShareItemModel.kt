@@ -58,7 +58,9 @@ fun CommandModel.resolveCommandSteps(commandsById: Map<String, CommandModel>): C
             step.copy(
                 path = referencedCommand.path,
                 command = referencedCommand.command,
-                flags = referencedCommand.flags,
+                flags = (referencedCommand.flags.orEmpty() + step.flags.orEmpty())
+                    .distinct()
+                    .takeIf { it.isNotEmpty() },
                 extras = referencedCommand.extras
             )
         }

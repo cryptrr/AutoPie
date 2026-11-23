@@ -220,6 +220,58 @@ class MultiStageCommandTest {
     }
 
     @Test
+    fun realtimeFlagAppliesOnlyToTheConfiguredStage() {
+        val pipeline = command.copy(
+            steps = command.steps + CommandStep(command = "echo third")
+        ).let { workflow ->
+            workflow.copy(steps = workflow.steps.mapIndexed { index, step ->
+                if (index == 1) step.copy(flags = listOf(CommandFlags.REALTIME.value)) else step
+            })
+        }
+        val first = pipeline.firstStepOrSelf()
+        val second = first.nextStepOrNull()!!
+        val third = second.nextStepOrNull()!!
+
+        assertFalse(first.flags.hasFlag(CommandFlags.REALTIME))
+        assertTrue(second.flags.hasFlag(CommandFlags.REALTIME))
+        assertTrue(second.shouldOpenExtrasOnShareTap())
+        assertFalse(third.flags.hasFlag(CommandFlags.REALTIME))
+    }
+
+    @Test
+    fun referencedStageRetainsLocalRealtimeFlagAcrossResolutionAndSerialization() {
+        val referenced = CommandModel(
+            id = "remote-control",
+            command = "echo control",
+            flags = listOf(CommandFlags.SHOW_LOADING_SCREEN.value),
+            extras = emptyList()
+        )
+        val pipeline = CommandModel(
+            multiStage = true,
+            steps = listOf(
+                CommandStep(command = "echo prepare"),
+                CommandStep(
+                    commandId = referenced.id,
+                    flags = listOf(CommandFlags.REALTIME.value, CommandFlags.SHOW_LOADING_SCREEN.value)
+                ),
+                CommandStep(command = "echo finish")
+            )
+        ).resolveCommandSteps(mapOf(referenced.id to referenced))
+        val gson = Gson()
+        val restored = gson.fromJson(gson.toJson(pipeline), CommandModel::class.java)
+        val first = restored.firstStepOrSelf()
+        val second = first.nextStepOrNull()!!
+
+        assertFalse(first.flags.hasFlag(CommandFlags.REALTIME))
+        assertEquals(
+            listOf(CommandFlags.SHOW_LOADING_SCREEN.value, CommandFlags.REALTIME.value),
+            second.flags
+        )
+        assertTrue(second.shouldOpenExtrasOnShareTap())
+        assertFalse(second.nextStepOrNull()!!.flags.hasFlag(CommandFlags.REALTIME))
+    }
+
+    @Test
     fun missingCommandIdFailsResolution() {
         val pipeline = CommandModel(
             multiStage = true,
