@@ -497,7 +497,10 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
-            modifier = Modifier.fillMaxWidth().verticalScroll(scrollState).padding(bottom = 90.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+                .padding(bottom = if (isRealtimeCommand) 0.dp else 90.dp)
         ) {
 
             if(inputFiles == null && inputText == null && listOf("INPUT_FILE", "INPUT_URL", "INPUT_URLS", "INPUT_FILES").any{command.command.contains(it)}){
@@ -1140,83 +1143,85 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
         }
 
 
-        Row(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-        ) {
-            Button(
-                modifier = Modifier
-                    .padding(vertical = 15.dp)
-                    .height(52.dp)
-                    .fillMaxWidth(),
-                shape = RoundedCornerShape(20),
-                //contentPadding = PaddingValues(vertical = 20.dp),
-                onClick = {
-                    viewModel.main.viewModelScope.launch {
+        if (!isRealtimeCommand) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+            ) {
+                Button(
+                    modifier = Modifier
+                        .padding(vertical = 15.dp)
+                        .height(52.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(20),
+                    //contentPadding = PaddingValues(vertical = 20.dp),
+                    onClick = {
+                        viewModel.main.viewModelScope.launch {
 
-                        if(isLoading){
-                            return@launch
+                            if(isLoading){
+                                return@launch
+                            }
+
+                            isLoading = true
+
+                            viewModel.onCommandClickWithExtras(command, inputText ?: extraInput.value, inputFiles ?: extraInputList.value, commandExtraInputs.value, processId)
+
+                            if (command.hasNextStep()) {
+                                return@launch
+                            }
+
+                            if (isRealtimeEnabled) {
+                                isLoading = false
+                                return@launch
+                            }
+
+                            //Don't close the activity if intent is started with async false.
+                            //If intent is started with async true, the closing logic is in the event listener inside DirectCommandActivity
+                            if(callerName == "EXTERNAL_APP"){
+                                return@launch
+                            }
+
+                            if(parentSheetState != null){
+                                //When this activity is opened from share receiver
+                                delay(900)
+                                activity?.finish()
+                                viewModel.currentExtrasDetails.value = null
+                            }else{
+                                //when this activity is opened from the app itself.
+                                delay(1500)
+                                openState.value = false
+                                viewModel.currentExtrasDetails.value = null
+                            }
                         }
+                    },
 
-                        isLoading = true
+                    ) {
 
-                        viewModel.onCommandClickWithExtras(command, inputText ?: extraInput.value, inputFiles ?: extraInputList.value, commandExtraInputs.value, processId)
 
-                        if (command.hasNextStep()) {
-                            return@launch
-                        }
+                    Column {
+                        when (isLoading) {
+                            true -> {
+                                CircularProgressIndicator(
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.size(24.dp),
+                                    color = Color.Black.copy(alpha = 0.4F)
+                                )
+                            }
 
-                        if (isRealtimeEnabled) {
-                            isLoading = false
-                            return@launch
-                        }
-
-                        //Don't close the activity if intent is started with async false.
-                        //If intent is started with async true, the closing logic is in the event listener inside DirectCommandActivity
-                        if(callerName == "EXTERNAL_APP"){
-                            return@launch
-                        }
-
-                        if(parentSheetState != null){
-                            //When this activity is opened from share receiver
-                            delay(900)
-                            activity?.finish()
-                            viewModel.currentExtrasDetails.value = null
-                        }else{
-                            //when this activity is opened from the app itself.
-                            delay(1500)
-                            openState.value = false
-                            viewModel.currentExtrasDetails.value = null
+                            false -> {
+                                Text(
+                                    text = "RUN",
+                                    //modifier = Modifier.align(Alignment.Center),
+                                    letterSpacing = 1.11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
-                },
 
-                ) {
-
-
-                Column {
-                    when (isLoading) {
-                        true -> {
-                            CircularProgressIndicator(
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(24.dp),
-                                color = Color.Black.copy(alpha = 0.4F)
-                            )
-                        }
-
-                        false -> {
-                            Text(
-                                text = "RUN",
-                                //modifier = Modifier.align(Alignment.Center),
-                                letterSpacing = 1.11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
                 }
-
             }
         }
 
