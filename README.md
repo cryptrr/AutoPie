@@ -505,6 +505,7 @@ Extra flags:
 | `--large` | Forces the input to use the full available row width. |
 | `--multiline` | Renders a `STRING` as a full-width multiline text field. Older clients ignore it and fall back to a single-line field. |
 | `--read-only` | Lets users view a `STRING` or `TEXT` extra without editing it. Shell-backed values still refresh. |
+| `--copy-button` | Adds a button that copies the current value of a regular `STRING` or `TEXT` extra to the clipboard. |
 | `--realtime` | Re-runs the current command when this extra changes. |
 
 For a remote control, combine `BUTTON` with `--realtime`. Every press is dispatched,

@@ -2,6 +2,8 @@ package com.autopi.autopieapp.presentation.screens
 
 import android.app.Activity
 import android.app.Activity.RESULT_OK
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
 import android.widget.Space
@@ -29,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlaylistRemove
@@ -569,6 +572,46 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                 )
                             }
                             else{
+                                val picker: (@Composable () -> Unit)? = if (readOnly) {
+                                    null
+                                } else if(useFolderPicker){
+                                    {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            FolderPicker(useRelativePaths = true) {
+                                                updateTextInput(it)
+                                            }
+                                        }
+                                    }
+                                }
+                                else if(useMultiFilePicker){
+                                    {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            MultiFilePicker(
+                                                useRelativePaths = true,
+                                                mimeType = pickerMimeType
+                                            ) {
+                                                updateTextInput(it.joinToString(","))
+                                            }
+                                        }
+                                    }
+                                }
+                                else if(useSingleFilePicker){
+                                    {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                            SingleFilePicker(
+                                                useRelativePaths = true,
+                                                mimeType = pickerMimeType
+                                            ) {
+                                                updateTextInput(it)
+                                            }
+                                        }
+                                    }
+                                }
+                                else {
+                                    null
+                                }
+                                val showCopyButton = extra.flags.hasFlag(ExtraFlags.COPY_BUTTON)
+                                val context = LocalContext.current
                                 GenericTextFormField(
                                     text = textValue,
                                     title = displayName,
@@ -577,43 +620,23 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                                     singleLine = !isMultilineText,
                                     readOnly = readOnly,
                                     minLines = if (isMultilineText) 4 else 1,
-                                    trailingIcon = if (readOnly) {
-                                        null
-                                    } else if(useFolderPicker){
+                                    trailingIcon = if (showCopyButton) {
                                         {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                FolderPicker(useRelativePaths = true) {
-                                                    updateTextInput(it)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    else if(useMultiFilePicker){
-                                        {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                MultiFilePicker(
-                                                    useRelativePaths = true,
-                                                    mimeType = pickerMimeType
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                picker?.invoke()
+                                                IconButton(
+                                                    enabled = textValue.value.isNotEmpty(),
+                                                    onClick = {
+                                                        context.getSystemService(ClipboardManager::class.java)
+                                                            ?.setPrimaryClip(ClipData.newPlainText(displayName, textValue.value))
+                                                    }
                                                 ) {
-                                                    updateTextInput(it.joinToString(","))
+                                                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy $displayName")
                                                 }
                                             }
                                         }
-                                    }
-                                    else if(useSingleFilePicker){
-                                        {
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                                                SingleFilePicker(
-                                                    useRelativePaths = true,
-                                                    mimeType = pickerMimeType
-                                                ) {
-                                                    updateTextInput(it)
-                                                }
-                                            }
-                                        }
-                                    }
-                                    else {
-                                        null
+                                    } else {
+                                        picker
                                     }
                                 )
                             }

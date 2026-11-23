@@ -13,6 +13,7 @@ enum class ExtraFlags(val value: String) {
     LARGE("--large"),
     MULTILINE("--multiline"),
     READ_ONLY("--read-only"),
+    COPY_BUTTON("--copy-button"),
     REALTIME("--realtime")
 }
 

@@ -207,6 +207,7 @@ fun CommandExtraInputElement(
 
     val pickerMimeType = command.flags.flagValue(ExtraFlags.MIME_TYPE) ?: "*/*"
     val isReadOnly = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.READ_ONLY)) }
+    val showCopyButton = rememberSaveable { mutableStateOf(command.flags.hasFlag(ExtraFlags.COPY_BUTTON)) }
 
 
     LaunchedEffect(
@@ -218,7 +219,8 @@ fun CommandExtraInputElement(
             selectedCommandType.value,
             selectedOptionForBoolean.value,
             isRequired.value,
-            isReadOnly.value
+            isReadOnly.value,
+            showCopyButton.value
         )
     ) {
 
@@ -255,6 +257,9 @@ fun CommandExtraInputElement(
             ).withFlag(
                 ExtraFlags.READ_ONLY,
                 isReadOnly.value && selectedCommandType.value in listOf("STRING", "TEXT")
+            ).withFlag(
+                ExtraFlags.COPY_BUTTON,
+                showCopyButton.value && selectedCommandType.value in listOf("STRING", "TEXT")
             ),
             visibleWhen = command.visibleWhen
         )
@@ -379,6 +384,14 @@ fun CommandExtraInputElement(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                     onChange = { isReadOnly.value = it }
                 )
+                if (!command.copy(name = name.value).isSecretExtra()) {
+                    GenericFormSwitch(
+                        text = "Show copy button",
+                        switchState = showCopyButton,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        onChange = { showCopyButton.value = it }
+                    )
+                }
                 if(default.value.isEmpty()){
                     GenericFormSwitch(
                         text = "Required",
