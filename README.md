@@ -642,6 +642,14 @@ install:
 
 AutoPie checks the embedded Termux environment before installation and installs only missing `pkg` dependencies, followed by missing `pip` dependencies. The current client accepts `script` for manifest compatibility and retains `installerVersion`, but does not download or execute `install.script`. If no dependencies are missing, AutoPie does not open a Termux installation session.
 
+A manifest can declare inclusive AutoPie version bounds. Set `autopieMaxVersion: null` to allow any version at or above the minimum, with no upper bound:
+
+```yaml
+compatibility:
+  autopieMinVersion: "0.19.0-beta"
+  autopieMaxVersion: null
+```
+
 The embedded terminal is still the fastest way to install arbitrary tools:
 
 ```sh

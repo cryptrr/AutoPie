@@ -4,7 +4,7 @@ data class CloudCommandCompatibility(
     val autopieMinVersion: String? = null,
     val autopieMaxVersion: String? = null
 ) {
-    /** Bounds are inclusive. A wildcard bound covers its entire version family. */
+    /** Bounds are inclusive; null means unbounded. A wildcard bound covers its entire version family. */
     fun isCompatibleWith(version: String): Boolean? {
         val current = CompatibilityVersion.parse(version) ?: return null
         val minimum = autopieMinVersion?.let { compareBound(current, it) ?: return null }

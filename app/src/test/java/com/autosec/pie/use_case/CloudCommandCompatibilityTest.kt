@@ -25,6 +25,28 @@ class CloudCommandCompatibilityTest {
     }
 
     @Test
+    fun `null manifest maximum leaves the upper bound unrestricted`() {
+        val compatibility = cloudManifestCompatibility(
+            """
+            compatibility:
+              autopieMinVersion: "0.19.0-beta"
+              autopieMaxVersion: null
+            """.trimIndent()
+        )
+
+        assertNull(compatibility.autopieMaxVersion)
+        assertEquals(false, compatibility.isCompatibleWith("0.18.9"))
+        assertEquals(true, compatibility.isCompatibleWith("0.19.0-beta"))
+        assertEquals(true, compatibility.isCompatibleWith("1.0.0"))
+        assertEquals(true, compatibility.isCompatibleWith("999.999.999"))
+        assertEquals(
+            true,
+            cloudManifestCompatibility("compatibility: { autopieMaxVersion: null }")
+                .isCompatibleWith("999.999.999")
+        )
+    }
+
+    @Test
     fun `exact bounds are inclusive and compare numeric components`() {
         val compatibility = CloudCommandCompatibility("0.9.0", "0.20.9")
 
