@@ -48,7 +48,6 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -349,6 +348,8 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
     val applicableExtras = resolvedExtras.filter { extra ->
         extra.visibleWhen?.matchesExtraValues(extraValuesById) != false
     }
+    val hasHiddenExtras = applicableExtras.any { it.flags.hasFlag(ExtraFlags.HIDDEN) }
+    val extrasExpanded = showInternalConfigExtras || showHiddenExtras
     val visibleExtras = applicableExtras.filter { extra ->
         when {
             extra.flags.hasFlag(ExtraFlags.HIDDEN) -> showHiddenExtras
@@ -453,7 +454,7 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onPrimaryContainer
         )
-        if (internalConfigExtras.isNotEmpty()) {
+        if (internalConfigExtras.isNotEmpty() || hasHiddenExtras) {
             IconButton(
                 modifier = Modifier
                     .size(28.dp)
@@ -465,29 +466,25 @@ fun CommandExtraInputs(command: CommandModel, parentSheetState: SheetState? = nu
                         shape = RoundedCornerShape(12.dp)
                     ),
                 onClick = {
-                    showInternalConfigExtras = !showInternalConfigExtras
+                    val expanded = !extrasExpanded
+                    showInternalConfigExtras = expanded
+                    showHiddenExtras = expanded
                 },
             ) {
                 Icon(
-                    imageVector = if (showInternalConfigExtras) {
+                    imageVector = if (extrasExpanded) {
                         Icons.Default.KeyboardArrowDown
                     } else {
                         Icons.Default.KeyboardArrowUp
                     },
-                    contentDescription = if (showInternalConfigExtras) {
-                        "Hide internal config extras"
+                    contentDescription = if (extrasExpanded) {
+                        "Collapse extras"
                     } else {
-                        "Show internal config extras"
+                        "Expand extras"
                     },
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
-        }
-    }
-    
-    if (!showHiddenExtras && applicableExtras.any { it.flags.hasFlag(ExtraFlags.HIDDEN) }) {
-        TextButton(onClick = { showHiddenExtras = true }) {
-            Text("Show hidden extras")
         }
     }
 
