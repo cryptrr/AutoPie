@@ -1,0 +1,9 @@
+What's New
+
+- Improved realtime commands: run when the input sheet opens and as inputs change, with automatic runs limited to the relevant stage in multistage workflows.
+- Added live refresh of realtime inputs and saving of edited values to shell variables.
+- Added read-only and copy-button options for STRING and TEXT inputs.
+- Added hidden inputs that can be revealed from the input sheet, plus expand and collapse controls for text inputs.
+- Fixed slider default values in the share picker and command execution.
+
+Full Changelog: https://github.com/cryptrr/AutoPie/compare/v0.21.2-beta...v0.21.3-beta
