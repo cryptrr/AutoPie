@@ -56,8 +56,8 @@ android {
         minSdk = 27
         //noinspection EditedTargetSdkVersion,ExpiredTargetSdkVersion
         targetSdk = 28
-        versionCode = 86
-        versionName = "0.21.3-beta"
+        versionCode = 87
+        versionName = "0.21.4-beta"
 
         testInstrumentationRunner = "com.autopi.AutoPieTestRunner"
         vectorDrawables {
