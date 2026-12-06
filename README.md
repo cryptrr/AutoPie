@@ -281,7 +281,6 @@ Use a `SHARE` command for a multistage workflow. AutoPie's command hub, share sh
     "id": "local.prepare-compress-audio",
     "type": "SHARE",
     "multiStage": true,
-    "flags": ["--show-loading-screen"],
     "steps": [
       {
         "id": "prepare",
@@ -340,7 +339,6 @@ The workflow requires ImageMagick (`pkg install imagemagick`):
     "id": "local.interactive-image-workflow",
     "type": "SHARE",
     "multiStage": true,
-    "flags": ["--show-loading-screen"],
     "steps": [
       {
         "id": "inspect",
@@ -497,7 +495,7 @@ Extra flags:
 | --- | --- |
 | `--password` / `--secret` | Masks the input and stores its value in AutoPie's private encrypted preferences instead of writing it into `commands.json`. |
 | `--internal-config` | Treats the value as persistent setup rather than an input that must be shown on every run. |
-| `--hidden` | Hides an extra when the sheet opens. **Show hidden extras** reveals it for the current sheet. Shell-backed values resolve when revealed. |
+| `--hidden` | Hides an extra when the sheet opens. Tap the arrow beside the command title to reveal hidden and internal configuration extras. Shell-backed values resolve when revealed. |
 | `--file-picker` | Adds a single-file picker to a string input. Names ending in `FILE` also get this behavior. |
 | `--multi-file-picker` | Adds a multi-file picker. Names ending in `FILES` also get this behavior. |
 | `--folder-picker` | Adds a folder picker that exports an absolute path. Names ending in `FOLDER` also get this behavior. |
@@ -565,9 +563,9 @@ Then a later selectable can use `{"From previous step": "$$AUDIO_FORMATS"}`, or 
 
 ### Realtime commands
 
-Add `--realtime` to a command's top-level `flags` to open its extras sheet on tap from the share sheet, even if all required inputs are already set. It runs when the sheet opens and reruns when its inputs change. You can also add the flag to selected extras to trigger runs when those values change while the sheet is open. Changes are debounced briefly, notifications are suppressed while adjusting, and the same shell/process is kept alive until the input sheet closes.
+Add `--realtime` to a command's top-level `flags` to open its extras sheet on tap from the share sheet, even if all required inputs are already set. The command runs when the sheet opens and reruns when inputs change. The sheet hides **RUN**. To make only selected fields realtime, put the flag on those extras and open the sheet. **RUN** remains available, and a realtime `BUTTON` runs on each press. AutoPie briefly debounces ordinary input changes, suppresses run notifications, and reuses the live shell while the sheet stays open.
 
-For a multistage workflow, put `--realtime` in the relevant step's `flags`. Only that stage runs automatically and hides the RUN button. Step flags also apply when using `commandId`, alongside the referenced command's flags:
+For a multistage workflow, put `--realtime` in the relevant step's `flags` to enable automatic runs and hide **RUN** for that step. A top-level flag applies to the first step. Step flags also apply when using `commandId`, alongside the referenced command's flags:
 
 ```json
 "steps": [
@@ -576,7 +574,37 @@ For a multistage workflow, put `--realtime` in the relevant step's `flags`. Only
 ]
 ```
 
-Before a realtime run, AutoPie writes edited `$$VARIABLE_NAME` defaults to the live shell. After the run, realtime extras read their bindings again, including the ones edited for that run. Newer user edits take priority over an older refresh. For a slider, the write updates the selected value within the range. A selectable options binding continues to supply the list of choices. Refreshes update the form without triggering another run.
+Realtime fields are reactive within the current step. Editing one runs the step's script, which can recalculate shell variables used by other realtime fields. After each run, AutoPie rereads their `$$VARIABLE_NAME` defaults and shell-backed choices. A command-level or step-level flag enables this refresh for all shell-backed extras in that sheet. With extra-level flags, mark both the editable input and any dependent fields you want to refresh.
+
+This recipe updates a read-only total as you change the quantity:
+
+```json
+{
+  "Calculate total": {
+    "type": "SHARE",
+    "flags": ["--realtime"],
+    "command": "export CALCULATED_TOTAL=$((QUANTITY * 5))",
+    "extras": [
+      {
+        "id": "quantity",
+        "name": "QUANTITY",
+        "type": "SLIDER",
+        "default": "1,2,10",
+        "flags": ["--int"]
+      },
+      {
+        "id": "total",
+        "name": "TOTAL",
+        "type": "STRING",
+        "default": "$$CALCULATED_TOTAL",
+        "flags": ["--read-only", "--copy-button"]
+      }
+    ]
+  }
+}
+```
+
+When you edit a field with a `$$VARIABLE_NAME` default, AutoPie writes the edit to that shell variable before the next realtime run. For sliders, this updates the selected value within the range. Newer edits take priority over earlier runs, and refreshing the fields does not trigger another run.
 
 ## Command and script flags
 
@@ -587,6 +615,16 @@ Command-level flags:
 | `--show-loading-screen` | Opens AutoPie's loading screen while the command runs. |
 | `--show-loading-screen-small` | Opens a compact loading bottom sheet while the command runs. |
 | `--realtime` | Re-runs as inputs change in the extras sheet. |
+
+### Launch activities from a command
+
+Android can block activity launches from background apps. A script can use `am start` to open a browser, another app, or AutoPie's output viewer while AutoPie has a visible window. If a foreground command would otherwise close its UI before the launch, add `"flags": ["--show-loading-screen-small"]` to show a compact loading sheet, or use `--show-loading-screen` for a full-screen loading view. [Android activity launch restrictions](https://developer.android.com/guide/components/activities/secure-bal)
+
+A visible multistage wizard already provides the window for the launch. Steps that run automatically can run with the input sheet closed, so visibility depends on what AutoPie is showing when the script calls `am start`.
+
+For a background trigger such as a cron job or file observer, use a [notification action](#notifications) if you want the user to open a result or URL by tapping the notification.
+
+### Script headers
 
 Script headers must appear at the beginning of `command`; multiple headers can be combined:
 
@@ -649,6 +687,8 @@ compatibility:
   autopieMinVersion: "0.19.0-beta"
   autopieMaxVersion: null
 ```
+
+The catalog command's details show a warning if your installed AutoPie version falls outside the declared bounds.
 
 The embedded terminal is still the fastest way to install arbitrary tools:
 
@@ -735,6 +775,8 @@ Important files and directories inside `AutoSec` include:
 - `logs/autopie.log` — optional application file log.
 
 Useful Settings actions include opening the Termux terminal, editing `commands.json` in `nano`, enabling file logging, opening logs with `less`, turning file observers on or off, and clearing the packaged-command cache.
+
+Enable **Show only my tags** in Settings to hide automatic tags in the command list and share picker.
 
 Troubleshooting:
 
@@ -847,6 +889,8 @@ or `Intent.EXTRA_TEXT`. Direct text takes precedence over a file. For example:
 am start -n "$OUTPUT_ACTIVITY" \
   --es output "$OUTPUT" --es commandName "QR Code Generator"
 ```
+
+For commands that launch the viewer directly, see [when a loading screen is useful](#launch-activities-from-a-command).
 
 AutoPie supplies `OUTPUT_ACTIVITY` alongside `LOADING_ACTIVITY` in
 command environments. It contains the full component name for the current app
